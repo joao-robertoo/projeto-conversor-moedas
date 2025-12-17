@@ -1,92 +1,108 @@
 const convertButton = document.querySelector(".convert-button")
 const currencySelect = document.querySelector(".currency-select")
-
-const currencySelectFrom = document.querySelector(".currency-select-from")//codigo mudado
-
-// ----------------------------------------------------
+const currencySelectFrom = document.querySelector(".currency-select-from")
+const inputCurrency = document.querySelector(".input-currency")
 
 const currencies = {
     real: {
         name: "Real Brasileiro",
         symbol: "BRL",
         locale: "pt-BR",
-        image: "./assets/real.png",
-        rate: 1
+        image: "./assets/real.png"
     },
     dolar: {
         name: "Dólar Americano",
         symbol: "USD",
         locale: "en-US",
-        image: "./assets/dolar.png",
-        rate: 5.2
+        image: "./assets/dolar.png"
     },
     euro: {
         name: "Euro",
         symbol: "EUR",
         locale: "de-DE",
-        image: "./assets/euro.png",
-        rate: 6.2
+        image: "./assets/euro.png"
     },
     libra: {
         name: "Libra Esterlina",
         symbol: "GBP",
         locale: "en-GB",
-        image: "./assets/libra.png",
-        rate: 6.5
+        image: "./assets/libra.png"
     },
     bitcoin: {
         name: "Bitcoin",
         symbol: "BTC",
-        image: "./assets/bitcoin.png",
-        rate: 300000
+        image: "./assets/bitcoin.png"
     }
 }
 
-//------------------------------------------------------
+// 🔹 BUSCA COTAÇÃO ATUAL
+async function getRates() {
+    // moedas normais
+    const fiatResponse = await fetch("https://api.exchangerate-api.com/v4/latest/USD")
+    const fiatData = await fiatResponse.json()
 
-function convertValues() {
-    const inputValue = document.querySelector(".input-currency").value
-    const currencyValueToConvert = document.querySelector(".currency-value-to-convert")
-    const currencyValueConverted = document.querySelector(".currency-value")
+    // bitcoin
+    const btcResponse = await fetch(
+        "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd"
+    )
+    const btcData = await btcResponse.json()
 
-    const fromCurrency = currencies[currencySelectFrom.value]
-    const toCurrency = currencies[currencySelect.value]
-
-    let result
-
-    // Se a moeda de origem for Real
-    if (currencySelectFrom.value === "real") {
-        result = inputValue / toCurrency.rate
-    } else {
-        // moeda → real
-        result = inputValue * fromCurrency.rate
-    }
-
-    // Valor de origem
-    if (fromCurrency.symbol === "BTC") {
-        currencyValueToConvert.innerText =
-            inputValue + " BTC"
-    } else {
-        currencyValueToConvert.innerHTML =
-            new Intl.NumberFormat(fromCurrency.locale, {
-                style: "currency",
-                currency: fromCurrency.symbol
-            }).format(inputValue)
-    }
-
-    // Valor convertido
-    if (toCurrency.symbol === "BTC") {
-        currencyValueConverted.innerText =
-            result.toFixed(6) + " BTC"
-    } else {
-        currencyValueConverted.innerHTML =
-            new Intl.NumberFormat(toCurrency.locale, {
-                style: "currency",
-                currency: toCurrency.symbol
-            }).format(result)
+    return {
+        real: fiatData.rates.BRL,
+        dolar: 1,
+        euro: fiatData.rates.EUR,
+        libra: fiatData.rates.GBP,
+        bitcoin: btcData.bitcoin.usd // valor do BTC em dólar
     }
 }
 
+
+// 🔹 CONVERTE VALORES
+async function convertValues() {
+    const inputValue = Number(inputCurrency.value.replace(",", "."))
+    if (!inputValue || inputValue <= 0) return
+
+    const fromKey = currencySelectFrom.value
+    const toKey = currencySelect.value
+
+    const fromCurrency = currencies[fromKey]
+    const toCurrency = currencies[toKey]
+
+    const rates = await getRates()
+
+    // transforma tudo em dólar primeiro
+    const valueInDollar =
+        fromKey === "bitcoin"
+            ? inputValue * rates.bitcoin
+            : inputValue / rates[fromKey]
+
+    // converte para moeda final
+    const result =
+        toKey === "bitcoin"
+            ? valueInDollar / rates.bitcoin
+            : valueInDollar * rates[toKey]
+
+    // valor de origem
+    document.querySelector(".currency-value-to-convert").innerHTML =
+        fromKey === "bitcoin"
+            ? inputValue + " BTC"
+            : new Intl.NumberFormat(fromCurrency.locale, {
+                  style: "currency",
+                  currency: fromCurrency.symbol
+              }).format(inputValue)
+
+    // valor convertido
+    document.querySelector(".currency-value").innerHTML =
+        toKey === "bitcoin"
+            ? result.toFixed(6) + " BTC"
+            : new Intl.NumberFormat(toCurrency.locale, {
+                  style: "currency",
+                  currency: toCurrency.symbol
+              }).format(result)
+}
+
+
+// 🔹 MUDA IMAGENS E NOMES
 function changeCurrency() {
     const from = currencies[currencySelectFrom.value]
     const to = currencies[currencySelect.value]
@@ -100,6 +116,8 @@ function changeCurrency() {
     convertValues()
 }
 
+// 🔹 EVENTOS
+convertButton.addEventListener("click", convertValues)
 currencySelectFrom.addEventListener("change", changeCurrency)
 currencySelect.addEventListener("change", changeCurrency)
-convertButton.addEventListener("click", convertValues)
+inputCurrency.addEventListener("input", convertValues)
